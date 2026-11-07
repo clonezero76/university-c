@@ -2,6 +2,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define MIN_STUDENT_ID 0
+#define MIN_STUDENT_COURSE 1
+#define MAX_STUDENT_COURSE 6
+#define MIN_STUDENT_SCORE 0.0
+#define MAX_STUDENT_SCORE 5.0
+#define MIN_NUM_OF_ROWS 0
+#define MAX_NUM_OF_ROWS 1000
+
 typedef struct Student {
   int id;
   int course;
@@ -13,57 +21,87 @@ typedef struct Node {
   struct Node *next;
 } Node;
 
-FILE *open_file(const char *filename, const char *mode);
+// Work with list
 Node *create_node(Student student);
+Node *find_node_by_id(Node *head, int id);
 bool append_node(Node **head, Student student);
 void free_list(Node **head);
+
+// Input and validation
+bool validate_data(Node *head, Student student);
+bool read_list(Node **head, FILE *input, int n);
+
+// Processing
 double get_average_score(Node *head);
-void print_list(Node *head);
+void partition_list(Node **head, double average);
+
+// Output and resources
+bool write_list(FILE *output, Node *head);
+bool close_file(FILE **file, const char *filename);
+void cleanup(Node **head, FILE **input, FILE **output);
 
 int main(void) {
+  FILE *input = NULL;
+  FILE *output = NULL;
   Node *head = NULL;
 
-  FILE *input = open_file("input.txt", "r");
-  FILE *output = open_file("output.txt", "w");
-
-  int N;
-  if (fscanf(input, "%d", &N) != 1 || N < 0 || N > 1000) {
-    fprintf(stderr, "invalid record count.\n");
-    return 1;
+  // Open input file
+  input = fopen("input.txt", "r");
+  if (input == NULL) {
+    fprintf(stderr, "Cannot open input.txt\n");
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
   }
 
-  for (int i = 0; i < N; i++) {
-    Student s;
-    if (fscanf(input, "%d %d %lf", &s.id, &s.course, &s.score) != 3) {
-      fprintf(stderr, "error while parsing row. check your data.\n");
-      return 1;
-    }
-
-    bool is_node_appended = append_node(&head, s);
-    if (!is_node_appended) {
-      fprintf(stderr,
-              "error while appending node (memory allocation error).\n");
-      return 1;
-    }
+  // Read num of rows
+  int n;
+  if (fscanf(input, "%d", &n) != 1 || n < MIN_NUM_OF_ROWS ||
+      n > MAX_NUM_OF_ROWS) {
+    fprintf(stderr, "Invalid record count\n");
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
   }
 
-  // print_list(head);
-
-  fclose(input);
-  fclose(output);
-  free_list(&head);
-
-  return 0;
-}
-
-FILE *open_file(const char *filename, const char *mode) {
-  FILE *file = fopen(filename, mode);
-  if (file == NULL) {
-    fprintf(stderr, "Cannot open file '%s' on mode '%s'!\n", filename, mode);
-    exit(EXIT_FAILURE);
+  // Read list
+  if (!read_list(&head, input, n)) {
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
   }
 
-  return file;
+  // Close input file
+  if (!close_file(&input, "input.txt")) {
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
+  }
+
+  // Calculate average score
+  double average = get_average_score(head);
+
+  // Rearrange nodes
+  partition_list(&head, average);
+
+  // Open output file
+  output = fopen("output.txt", "w");
+  if (output == NULL) {
+    fprintf(stderr, "Cannot open output.txt\n");
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
+  }
+
+  // Write result
+  if (!write_list(output, head)) {
+    fprintf(stderr, "Error writing output.txt\n");
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
+  }
+
+  if (!close_file(&output, "output.txt")) {
+    cleanup(&head, &input, &output);
+    return EXIT_FAILURE;
+  }
+
+  cleanup(&head, &input, &output);
+  return EXIT_SUCCESS;
 }
 
 Node *create_node(Student student) {
@@ -76,6 +114,16 @@ Node *create_node(Student student) {
   new_node->next = NULL;
 
   return new_node;
+}
+
+Node *find_node_by_id(Node *head, int id) {
+  Node *current = head;
+
+  while (current != NULL && current->data.id != id) {
+    current = current->next;
+  }
+
+  return current;
 }
 
 bool append_node(Node **head, Student student) {
@@ -111,31 +159,143 @@ void free_list(Node **head) {
   *head = NULL;
 }
 
-double get_average_score(Node *head) {
-  double average_score = 0;
-  int students_count = 0;
-
-  Node *current = head;
-  while (current != NULL) {
-    average_score += current->data.score;
-    students_count++;
-
-    current = current->next;
-  }
-
-  if (students_count == 0) {
-    return 0;
-  }
-
-  average_score /= students_count;
-  return average_score;
+bool validate_data(Node *head, Student student) {
+  return student.id > MIN_STUDENT_ID && student.course >= MIN_STUDENT_COURSE &&
+         student.course <= MAX_STUDENT_COURSE &&
+         student.score >= MIN_STUDENT_SCORE &&
+         student.score <= MAX_STUDENT_SCORE &&
+         find_node_by_id(head, student.id) == NULL;
 }
 
-void print_list(Node *head) {
+bool read_list(Node **head, FILE *input, int n) {
+  Node *tail = NULL;
+
+  for (int i = 0; i < n; i++) {
+    Student student;
+
+    if (fscanf(input, "%d %d %lf", &student.id, &student.course,
+               &student.score) != 3) {
+      fprintf(stderr, "Invalid input at record %d\n", i + 1);
+      return false;
+    }
+
+    if (!validate_data(*head, student)) {
+      fprintf(stderr, "Invalid student data at record %d\n", i + 1);
+      return false;
+    }
+
+    if (!append_node(head, student)) {
+      fprintf(stderr, "Memory allocation error\n");
+      return false;
+    }
+  }
+
+  return true;
+}
+
+double get_average_score(Node *head) {
+  double sum = 0.0;
+  int count = 0;
+
   Node *current = head;
+
   while (current != NULL) {
-    printf("Student %d: %d course, %.2f score\n", current->data.id,
-           current->data.course, current->data.score);
+    sum += current->data.score;
+    count++;
     current = current->next;
+  }
+
+  if (count == 0) {
+    return 0.0;
+  }
+
+  return sum / count;
+}
+
+void partition_list(Node **head, double average) {
+  if (head == NULL || *head == NULL) {
+    return;
+  }
+
+  Node *first_head = NULL;
+  Node *first_tail = NULL;
+
+  Node *second_head = NULL;
+  Node *second_tail = NULL;
+
+  Node *current = *head;
+  while (current != NULL) {
+    Node *next = current->next;
+    current->next = NULL;
+
+    if (current->data.score >= average) {
+      if (first_head == NULL) {
+        first_head = current;
+        first_tail = current;
+      } else {
+        first_tail->next = current;
+        first_tail = current;
+      }
+    } else {
+      if (second_head == NULL) {
+        second_head = current;
+        second_tail = current;
+      } else {
+        second_tail->next = current;
+        second_tail = current;
+      }
+    }
+
+    current = next;
+  }
+
+  if (first_head == NULL) {
+    *head = second_head;
+  } else {
+    first_tail->next = second_head;
+    *head = first_head;
+  }
+}
+
+bool write_list(FILE *output, Node *head) {
+  Node *current = head;
+
+  while (current != NULL) {
+    if (fprintf(output, "%d %d %.2f\n", current->data.id, current->data.course,
+                current->data.score) < 0) {
+      return false;
+    }
+
+    current = current->next;
+  }
+
+  return true;
+}
+
+bool close_file(FILE **file, const char *filename) {
+  if (file == NULL || *file == NULL) {
+    return true;
+  }
+
+  FILE *stream = *file;
+  *file = NULL;
+
+  if (fclose(stream) == EOF) {
+    fprintf(stderr, "Error closing %s\n", filename);
+    return false;
+  }
+
+  return true;
+}
+
+void cleanup(Node **head, FILE **input, FILE **output) {
+  free_list(head);
+
+  if (*input != NULL) {
+    close_file(input, "input.txt");
+  }
+
+  if (*output != NULL) {
+    close_file(output, "output.txt");
   }
 }
