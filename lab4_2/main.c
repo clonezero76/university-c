@@ -133,8 +133,12 @@ int main(void) {
         perror("output.txt");
         free_list(&list);
         free_matrix(matrix, rows);
-        fclose(in_mat);
-        fclose(in_rec);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
+        if (fclose(in_rec) != 0) {
+            return 1;
+        }
         free(cnt_rec);
         free(cnt_mat);
         return 1;
