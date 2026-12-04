@@ -7,6 +7,8 @@
 #define MAX_C 100
 #define MIN_R 1
 #define MAX_R 100
+#define MAX_N 10000
+#define MIN_N 0
 #define MIN_STATUS 0
 #define MAX_STATUS 1
 #define MIN_ID 1
@@ -36,8 +38,8 @@ int push_back(List *list, Record rec);
 int **read_matrix(FILE *in, int *rows, int *cols);
 int read_records(FILE *in, List *list, int *count, int rows, int cols);
 void free_list(List *list);
+void free_matrix(int **matrix, int rows);
 void list_init(List *list);
-int print_list(List *list);
 
 
 int main(void) {
@@ -50,14 +52,18 @@ int main(void) {
     FILE *in_rec = fopen("journal.txt", "r");
     if (in_rec == NULL) {
         perror("journal.txt");
-        fclose(in_mat);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
         return 1;
     }
     
     int rows, cols;
     int **matrix = read_matrix(in_mat, &rows, &cols);
     if (matrix == NULL) {
-        fclose(in_mat);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
         return 1;
     }
     
@@ -67,22 +73,95 @@ int main(void) {
     int count = 0;
     if (read_records(in_rec, &list, &count, rows, cols) != 0) {
         free_list(&list);
-        fclose(in_mat);
-        fclose(in_rec);
+        free_matrix(matrix, rows);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
+        if (fclose(in_rec) != 0) {
+            return 1;
+        }
         return 1;
     }
 
-    if (print_list(&list) != 0) {
+    int *cnt_rec = malloc(rows * sizeof(int));
+    if (cnt_rec == NULL) {
+        fprintf(stderr, "Memory allocation failed\n");
         free_list(&list);
-        fclose(in_mat);
-        fclose(in_rec);
+        free_matrix(matrix, rows);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
+        if (fclose(in_rec) != 0) {
+            return 1;
+        }
         return 1;
     }
+    for (int i = 0; i < rows; i++) {
+        cnt_rec[i] = 0;
+        for (Node *p = list.head; p != NULL; p = p->next) {
+            if (p->data.room == i + 1) {
+                cnt_rec[i]++;
+            }
+        }
+    }
+
+    int *cnt_mat = malloc(rows * sizeof(int));
+    if (cnt_mat == NULL) {
+        fprintf(stderr, "Memory allocation failed\n");
+        free_list(&list);
+        free_matrix(matrix, rows);
+        free(cnt_rec);
+        if (fclose(in_mat) != 0) {
+            return 1;
+        }
+        if (fclose(in_rec) != 0) {
+            return 1;
+        }
+        return 1;
+    }
+    for (int i = 0; i < rows; i++) {
+        cnt_mat[i] = 0;
+        for (int j = 0; j < cols; j++) {
+            if (matrix[i][j] == 1) {
+                cnt_mat[i]++;
+            }
+        }
+    }
+
+    FILE *out = fopen("output.txt", "w");
+    if (out == NULL) {
+        perror("output.txt");
+        free_list(&list);
+        free_matrix(matrix, rows);
+        fclose(in_mat);
+        fclose(in_rec);
+        free(cnt_rec);
+        free(cnt_mat);
+        return 1;
+    }   
+
+    for (int i = 0; i < rows; i++) {
+        fprintf(out, "%d %d %d\n", i + 1, cnt_rec[i], cnt_mat[i]);
+    }   
 
     free_list(&list);
-    fclose(in_mat);
-    fclose(in_rec);
-    return 0;
+    free_matrix(matrix, rows);
+    free(cnt_rec);
+    free(cnt_mat);
+    int error = 0;
+    if (fclose(in_mat) != 0){
+        perror("fclose matrix.txt");
+        error = 1;
+    }
+    if (fclose(in_rec) != 0){ 
+        perror("fclose journal.txt");
+        error = 1;
+    }
+    if (fclose(out) != 0) {
+        perror("fclose output.txt");
+        error = 1;
+    }
+    return error;
 }
 
 int **read_matrix(FILE *in, int *rows, int *cols) {
@@ -170,7 +249,7 @@ int push_back(List *list, Record rec)
 
 int read_records(FILE *in, List *list, int *count, int rows, int cols) {
     int n;
-    if (fscanf(in, "%d", &n) != 1) {
+    if (fscanf(in, "%d", &n) != 1 || n < 0 || n > MAX_N) {
         fprintf(stderr, "Invalid number of records\n");
         return 1;
     }
@@ -201,22 +280,6 @@ int read_records(FILE *in, List *list, int *count, int rows, int cols) {
     return 0;
 }
 
-int print_list(List *list)
-{
-    for (Node *p = list->head; p != NULL; p = p->next)
-    {
-        if (printf("%d %d %d\n",
-                    p->data.id,
-                    p->data.room,
-                    p->data.slot) < 0)
-        {
-            return 1;
-        }
-    }
-
-    return 0;
-}
-
 void free_list(List *list)
 {
     while (list->head != NULL)
@@ -227,4 +290,11 @@ void free_list(List *list)
     }
     list->head = NULL;
     list->tail = NULL;
+}
+
+void free_matrix(int **matrix, int rows) {
+    for (int i = 0; i < rows; i++) {
+        free(matrix[i]);
+    }
+    free(matrix);
 }
