@@ -70,7 +70,6 @@ int main(void) {
     List list;
     list_init(&list);
 
-    int count = 0;
     if (read_records(in_rec, &list, &count, rows, cols) != 0) {
         free_list(&list);
         free_matrix(matrix, rows);
@@ -257,7 +256,6 @@ int read_records(FILE *in, List *list, int *count, int rows, int cols) {
         fprintf(stderr, "Invalid number of records\n");
         return 1;
     }
-    *count = n;
 
     for (int i = 0; i < n; i++) {
         Record rec;
